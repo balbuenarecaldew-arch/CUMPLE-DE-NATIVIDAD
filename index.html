@@ -149,6 +149,48 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 </section>
 
 <style>
+.incl{padding-top:0}
+.incl-h{display:grid;gap:8px;margin-bottom:20px;max-width:62ch}.incl-h h2{font-size:clamp(30px,5vw,40px)}
+.incl-g{display:grid;gap:18px}@media(min-width:760px){.incl-g{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}}
+.carta h3,.salon h3{font-size:26px}
+.platos{display:grid}
+.plato{display:grid;gap:3px;padding:14px 0;border-top:1px solid var(--line)}.plato:first-child{border-top:0;padding-top:0}
+.et{font-size:14px;font-weight:700;color:var(--or)}.plato b{font:600 21px/1.25 var(--disp)}.plato p{color:var(--mut)}
+.alt{background:var(--ors);border-radius:14px;padding:12px 16px;font-size:15px}
+.salon-img{width:min(230px,64%);height:auto;aspect-ratio:1;border-radius:50%;object-fit:cover;justify-self:center;border:5px solid var(--card);box-shadow:0 0 0 2px var(--line),0 18px 40px -24px rgba(0,0,0,.45)}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:11px}
+.checks li{position:relative;padding-left:32px;line-height:1.4}.checks li::before{content:"";position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:var(--oks) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%2317774A' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/13px no-repeat}
+</style>
+<section class="band incl" id="incluye">
+ <div class="wrap">
+  <div class="incl-h"><h2>Qué incluye tu aporte</h2><p class="mut">Un almuerzo completo, con servicio a la mesa, en el salón climatizado de Granja La Colonial.</p></div>
+  <div class="incl-g">
+   <div class="card carta">
+    <h3>El menú</h3>
+    <div class="platos">
+     <div class="plato"><span class="et">Entrada</span><b>Picada</b><p>Chorizo, morcilla, matambrito de cerdo, sopa paraguaya y mandioca.</p></div>
+     <div class="plato"><span class="et">Plato principal</span><b>Asado de carne vacuna</b><p>Vacío tipo exportación, con sopa paraguaya, ensaladas de cuatro variedades y mandioca.</p></div>
+     <div class="plato"><span class="et">Bebidas</span><b>Agua mineral y gaseosa de 1&nbsp;litro</b></div>
+     <div class="plato"><span class="et">Postre</span><b>Un postre a elección</b></div>
+    </div>
+    <p class="alt">¿Comés otra cosa, como pescado, cordero o lechón? Contanos en tu confirmación y lo consultamos con la granja.</p>
+   </div>
+   <div class="card salon">
+    <img class="salon-img" src="salon.jpg" alt="Mesa larga del salón de Granja La Colonial, preparada con manteles, camineros y centros de mesa" width="400" height="400" loading="lazy">
+    <h3>El salón</h3>
+    <ul class="checks">
+     <li>Salón climatizado</li>
+     <li>Mesas con manteles, camineros y centros de mesa</li>
+     <li>Sillas blancas</li>
+     <li>Vajilla completa: posaplatos, platos, cubiertos de churrasquero, vasos, copas y champañeras</li>
+     <li>Servicio a la mesa</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
 .conf{background:var(--ors)}
 .conf-w{max-width:760px;margin-inline:auto;display:grid;gap:22px}
 .conf-h{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
@@ -228,7 +270,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 
    <div class="blq">
     <label class="fld"><span>Mensaje para Natividad <em>(opcional)</em></span><textarea id="f-msg" rows="3" maxlength="600" placeholder="Unas palabras para la cumpleañera…"></textarea></label>
-    <label class="fld si-only"><span>¿Algo que debamos saber? <em>(opcional)</em></span><input id="f-nota" maxlength="200" placeholder="Alergias, comida especial, silla para bebé…"></label>
+    <label class="fld si-only"><span>¿Algo que debamos saber? <em>(opcional)</em></span><input id="f-nota" maxlength="200" placeholder="Alergias, otra comida (pescado, cordero…), silla para bebé…"></label>
    </div>
 
    <div class="err" id="err" role="alert" hidden></div>
