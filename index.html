@@ -161,7 +161,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .pg-r.tot{background:var(--ors)}.pg-r.tot b{font:600 24px/1.15 var(--disp);color:var(--or)}
 .cp{min-height:44px;padding:6px 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font:600 14px var(--ui);color:var(--ink);cursor:pointer}
 .err{background:var(--ors);color:var(--ink);padding:14px 16px;border-radius:14px;font-size:15px}.err b{color:var(--or)}.err ul{margin:6px 0 0;padding-left:20px}
-.es-no .si-only{display:none}
+.es-no .si-only{display:none}.up{position:relative}.subiendo{opacity:.6;pointer-events:none}.err a{color:var(--or);font-weight:700}
 .enviar{width:100%;min-height:58px;font-size:18px}
 .editn{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;background:var(--ams);border-radius:14px;padding:10px 16px;font-weight:600;font-size:15px}
 .est-h{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:flex-end}.est-h h3{font-size:clamp(28px,6vw,38px)}.pre2{color:var(--mut);font-weight:600;font-size:15px;margin-bottom:6px}
@@ -225,6 +225,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 
    <div class="err" id="err" role="alert" hidden></div>
    <div class="blq">
+    <button type="button" class="btn pri enviar" id="guardar" hidden><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span id="guardar-t">Confirmar asistencia</span></button>
     <a class="btn pri enviar" id="enviar" href="https://wa.me/" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.4 18.5z"/></svg><span id="enviar-t">Enviar por WhatsApp</span></a>
     <p class="mut small" id="enviar-h"></p>
    </div>
@@ -253,6 +254,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 
 <div id="toast" role="status" hidden></div>
 
+<script src="config.js"></script>
 <script>
 {
 const EV={inicio:Date.UTC(2026,11,25,13,0,0),limite:Date.UTC(2026,11,21,2,59,59),precio:120000};
@@ -273,6 +275,10 @@ function telFmt(t){const d=soloDig(t);const l=d.startsWith('595')?'0'+d.slice(3)
 const wa=(tel,txt)=>'https://wa.me/'+telWa(tel)+'?text='+encodeURIComponent(txt);
 function nuevoCodigo(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let r;try{r=crypto.getRandomValues(new Uint8Array(4));}catch(e){r=[0,0,0,0].map(()=>Math.random()*256|0);}return'NAT-'+Array.from(r,x=>A[x%A.length]).join('');}
 function firma(c){let h=2166136261;const t='nati59|'+c;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(36).padStart(5,'0').slice(-5);}
+const API=String(window.CUMPLE_API||'').trim();
+async function api(accion,datos){let r;try{r=await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({accion},datos||{}))});}catch(e){throw new Error('No hay conexión con el servidor.');}let j;try{j=await r.json();}catch(e){throw new Error('El servidor no respondió.');}if(!j.ok)throw new Error(j.error||'Error');return j;}
+function comprimir(file){return new Promise(res=>{if(!/^image\/(jpeg|png|webp)$/.test(file.type)){res(file);return;}const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{try{const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>res(b&&b.size<file.size?b:file),'image/jpeg',.82);}catch(e){res(file);}};img.onerror=()=>{URL.revokeObjectURL(url);res(file);};img.src=url;});}
+const aBase64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(b);});
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
 function fechaCorta(ms){try{return new Intl.DateTimeFormat('es-PY',{weekday:'short',day:'numeric',month:'short',timeZone:'America/Asuncion'}).format(ms).replace(/\.$/,'');}catch(e){return new Date(ms).toLocaleDateString();}}
 const gcal=p=>'https://calendar.google.com/calendar/render?'+new URLSearchParams(Object.assign({action:'TEMPLATE'},p)).toString();
@@ -345,6 +351,8 @@ function mensajeConf(r){
 const msgComp=r=>'Hola, te envío el comprobante de pago del cumple de Natividad.\nCódigo: '+r.codigo+'\nContacto: '+r.contacto+'\nTotal: '+gs(r.total);
 function renderEnvio(){
  const a=$('#enviar');a.href=wa(CFG.whatsapp,mensajeConf(armarReg()));
+ $('#guardar').hidden=!API;a.hidden=!!API;
+ if(API){const quien=CFG.whatsappNombre||'los organizadores';$('#guardar-t').textContent=EDIT?'Guardar cambios':F.asiste?'Confirmar asistencia':'Avisar que no vamos';$('#enviar-h').textContent=F.asiste?'Tu confirmación le llega directo a '+quien+'. Después vas a poder subir el comprobante acá mismo.':'Tu respuesta y tu mensaje le llegan directo a '+quien+'.';return;}
  $('#enviar-t').textContent=EDIT?'Enviar cambios por WhatsApp':F.asiste?'Enviar por WhatsApp':'Avisar por WhatsApp';
  const quien=CFG.whatsapp?'Se abre WhatsApp con el mensaje listo para '+(CFG.whatsappNombre||'los organizadores')+'. ':'Se abre WhatsApp con el mensaje listo: elegí el chat de los organizadores. ';
  $('#enviar-h').textContent=quien+(F.asiste&&F.metodo==='transferencia'?'Envialo y, en el mismo chat, adjuntá la captura del comprobante.':'Solo tenés que tocar Enviar.');
@@ -383,6 +391,18 @@ $('#enviar').addEventListener('click',e=>{
  REG=reg;store.set(K.reg,REG);store.del(K.draft);EDIT=false;
  setTimeout(()=>{F=vacio();cargarForm();renderEstado();$('#confirmar').scrollIntoView();},500);
 });
+$('#guardar').addEventListener('click',async()=>{
+ const errs=validar(),box=$('#err');
+ if(errs.length){box.innerHTML='<b>Falta completar:</b><ul>'+errs.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';box.hidden=false;const first=$('#form [aria-invalid=true]');if(first)first.focus();return;}
+ box.hidden=true;const b=$('#guardar'),t0=$('#guardar-t').textContent;b.disabled=true;$('#guardar-t').textContent='Guardando…';
+ const reg=armarReg(),prev=EDIT&&REG&&REG.token?REG:null;
+ try{
+  const j=await api('registrar',{codigo:prev?prev.codigo:undefined,token:prev?prev.token:undefined,datos:{asiste:reg.asiste,contacto:reg.contacto,tel:reg.tel,ints:reg.ints,metodo:reg.metodo,mensaje:reg.mensaje,nota:reg.nota}});
+  REG=Object.assign(reg,{codigo:j.codigo,token:j.token,estado:j.estado,total:j.total});store.set(K.reg,REG);store.del(K.draft);EDIT=false;
+  F=vacio();cargarForm();renderEstado();$('#confirmar').scrollIntoView();toast(REG.asiste?'¡Listo! Tu confirmación quedó guardada.':'¡Gracias por avisar!');
+ }catch(e){box.innerHTML='<b>No pudimos guardar tu confirmación.</b> '+esc(e.message)+' Probá de nuevo en un momento o <a href="'+esc(wa(CFG.whatsapp,mensajeConf(reg)))+'" target="_blank" rel="noopener">enviala por WhatsApp</a>.';box.hidden=false;}
+ finally{b.disabled=false;$('#guardar-t').textContent=t0;}
+});
 
 /* ---------- estado del invitado ---------- */
 function linkRecordatorio(){
@@ -403,6 +423,7 @@ function renderEstado(){
  if(solo){box.innerHTML=`<div class="est-h"><div><p class="pre2">Tu pago</p><h3>¡Pago verificado!</h3></div><span class="cod">${esc(VER.codigo)}</span></div><ol class="pasos"><li class="ok"><b>Todo listo</b><span>Los organizadores confirmaron tu pago. Te esperamos el viernes 25 de diciembre desde las 10:00 en Granja La Colonial.</span></li></ol>${fiesta}<button type="button" class="btn ghost sm" id="otra">Confirmar otra familia</button>`;return;}
  const r=REG,url=wa(CFG.whatsapp,mensajeConf(r));
  if(!r.asiste){box.innerHTML=`<div class="est-h"><div><p class="pre2">Tu respuesta · ${esc(fechaCorta(r.enviado))}</p><h3>Gracias por avisar, ${esc(primer(r.contacto))}</h3></div></div><p>${r.mensaje?'Le vamos a hacer llegar tu mensaje a Natividad.':'Te vamos a extrañar.'}</p><div class="row"><button type="button" class="btn pri sm" id="mod-si">Al final vamos</button><a class="btn ghost sm" href="${esc(url)}" target="_blank" rel="noopener">Volver a enviar por WhatsApp</a></div>`;return;}
+ if(r.token){box.innerHTML=tarjetaApi(r,fiesta);return;}
  const vf=!!r.verificado,comp=!!r.comp||vf,efe=r.metodo==='efectivo',pasado=Date.now()>EV.limite,rec=!comp&&!efe?linkRecordatorio():'';
  box.innerHTML=`<div class="est-h"><div><p class="pre2">Tu confirmación</p><h3>${vf?'¡Todo listo, ':'¡Gracias, '}${esc(primer(r.contacto))}!</h3></div><span class="cod">${esc(r.codigo)}</span></div>
  <ol class="pasos">
@@ -417,11 +438,43 @@ function renderEstado(){
  ${comp&&!efe?'<p class="mut small">Si agregaste el recordatorio diario a tu calendario, ya lo podés borrar.</p>':''}
  <div class="row"><button type="button" class="btn line sm" id="mod">Modificar mi confirmación</button><a class="btn ghost sm" href="${esc(url)}" target="_blank" rel="noopener">Volver a enviar por WhatsApp</a></div>`;
 }
-function aviso(){
- const pend=!!REG&&REG.asiste&&!REG.comp&&!REG.verificado&&!EDIT;$('#aviso').hidden=!pend;if(!pend)return;
- const efe=REG.metodo==='efectivo';
- $('#aviso-t').textContent=Date.now()>EV.limite?(efe?'Todavía no entregaste tu aporte para el cumple.':'Todavía no enviaste tu comprobante para el cumple.'):(efe?'Te falta entregar el aporte · plazo: domingo 20 de diciembre':'Te falta enviar el comprobante · plazo: domingo 20 de diciembre');
+function tarjetaApi(r,fiesta){
+ const est=r.estado||'falta',vf=est==='pagado',rev=est==='revisar',efe=r.metodo==='efectivo',pasado=Date.now()>EV.limite,rec=est==='falta'&&!efe?linkRecordatorio():'',quien=CFG.whatsappNombre?primer(CFG.whatsappNombre):'los organizadores';
+ const subir=(t,c)=>`<label class="btn ${c} sm up">${t}<input class="sr" type="file" accept="image/*,application/pdf" id="up-comp"></label>`;
+ return`<div class="est-h"><div><p class="pre2">Tu confirmación</p><h3>${vf?'¡Todo listo, ':'¡Gracias, '}${esc(primer(r.contacto))}!</h3></div><span class="cod">${esc(r.codigo)}</span></div>
+ <ol class="pasos">
+  <li class="ok"><b>Confirmación recibida</b><span>${esc(fechaCorta(r.enviado))} · ${plural(r.personas,'persona','personas')} · ${gs(r.total)}</span></li>
+  <li class="${vf||rev?'ok':'now'}"><b>${vf?(efe?'Aporte entregado':'Comprobante recibido'):rev?'Comprobante enviado':efe?'Falta entregar el aporte':'Falta tu comprobante'}</b><span>${vf?'Ya quedó registrado.':rev?esc(quien)+' lo está revisando.':pasado?'La fecha límite pasó: escribile a '+esc(quien)+'.':efe?'Entregáselo en efectivo a '+esc(quien)+' antes del domingo 20 de diciembre.':'Subí la captura de tu transferencia. Tenés tiempo hasta el domingo 20 de diciembre.'}</span>
+  ${!vf&&!rev&&!efe?`<div class="row">${subir('Subir comprobante','pri')}${rec?`<a class="btn line sm" href="${esc(rec)}" target="_blank" rel="noopener">Recordármelo cada día</a>`:''}</div>`:''}${rev?`<div class="row">${subir('Subir otro','line')}</div>`:''}</li>
+  <li class="${vf?'ok':rev?'now':''}"><b>${vf?'Pago verificado':'Verificación'}</b><span>${vf?'Tu pago está confirmado. ¡Te esperamos el viernes 25 desde las 10:00!':'Cuando '+esc(quien)+' verifique tu pago, lo vas a ver acá.'}</span></li>
+ </ol>
+ ${vf?fiesta:''}
+ ${!vf&&!rev&&!efe?`<details class="est-pago"><summary>Ver los datos para transferir</summary>${pagoHTML(r.total,false)}</details>`:''}
+ ${rec?'<p class="mut small">“Recordármelo cada día” agrega a tu calendario un aviso diario a las 19:00 hasta el domingo 20.</p>':''}
+ ${(vf||rev)&&!efe?'<p class="mut small">Si agregaste el recordatorio diario a tu calendario, ya lo podés borrar.</p>':''}
+ <div class="row"><button type="button" class="btn line sm" id="mod">Modificar mi confirmación</button><a class="btn ghost sm" href="${esc(wa(CFG.whatsapp,mensajeConf(r)))}" target="_blank" rel="noopener">Avisar por WhatsApp</a></div>`;
 }
+function aviso(){
+ const pend=!!REG&&REG.asiste&&!EDIT&&(REG.token?(REG.estado||'falta')==='falta':!REG.comp&&!REG.verificado);$('#aviso').hidden=!pend;if(!pend)return;
+ const efe=REG.metodo==='efectivo',acc=REG.token?'subir':'enviar';
+ $('#aviso-t').textContent=Date.now()>EV.limite?(efe?'Todavía no entregaste tu aporte para el cumple.':'Todavía no '+(REG.token?'subiste':'enviaste')+' tu comprobante para el cumple.'):(efe?'Te falta entregar el aporte · plazo: domingo 20 de diciembre':'Te falta '+acc+' el comprobante · plazo: domingo 20 de diciembre');
+}
+let SUB=false;
+$('#mi-conf').addEventListener('change',async e=>{
+ const i=e.target.closest('#up-comp');if(!i||!i.files||!i.files[0]||SUB||!REG)return;
+ const file=i.files[0];i.value='';
+ if(file.size>15*1048576&&!/^image\//.test(file.type)){toast('El archivo es muy grande. Subí una captura de pantalla.');return;}
+ SUB=true;const lbl=i.closest('label');if(lbl){lbl.classList.add('subiendo');lbl.firstChild.textContent='Subiendo…';}
+ try{const b=await comprimir(file),tipo=b.type||file.type||'image/jpeg';const j=await api('subir',{codigo:REG.codigo,token:REG.token,nombre:file.name||'comprobante',tipo,base64:await aBase64(b)});REG.estado=j.estado;REG.comp=Date.now();store.set(K.reg,REG);toast('¡Listo! '+(CFG.whatsappNombre?primer(CFG.whatsappNombre):'Los organizadores')+' ya tiene tu comprobante.');}
+ catch(err){toast('No se pudo subir: '+err.message+' Probá de nuevo o mandalo por WhatsApp.',8000);}
+ finally{SUB=false;renderEstado();}
+});
+async function refrescar(){
+ if(!API||!REG||!REG.token||EDIT||SUB)return;
+ try{const j=await api('estado',{codigo:REG.codigo,token:REG.token});const antes=REG.estado;REG.estado=j.estado;if(typeof j.total==='number')REG.total=j.total;store.set(K.reg,REG);if(antes!==j.estado){renderEstado();if(j.estado==='pagado')toast('¡Tu pago está verificado!');}}
+ catch(e){if(/No encontramos/.test(e.message)){REG=null;store.del(K.reg);renderEstado();toast('Tu confirmación ya no figura. Volvé a confirmar o escribile a los organizadores.',7000);}}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refrescar();});
 function editar(si){
  F=Object.assign(vacio(),{asiste:si?true:REG.asiste,nombre:REG.contacto,edad:REG.asiste&&REG.ints[0]?String(REG.ints[0].edad):'',tel:REG.tel,metodo:REG.metodo,mensaje:REG.mensaje,nota:REG.nota,codigo:REG.codigo,ints:(REG.asiste?REG.ints.slice(1):[]).map(p=>({u:uid(),nombre:p.nombre,edad:String(p.edad)}))});
  EDIT=true;cargarForm();renderEstado();$('#confirmar').scrollIntoView();
@@ -442,6 +495,7 @@ function start(data){
  cargarForm();renderEstado();tick();setInterval(tick,30000);
  if(nuevoVer){toast('¡Tu pago está verificado!');setTimeout(()=>$('#confirmar').scrollIntoView(),350);}
  aplicarCfg();
+ if(API){api('config').then(j=>{const c=j.config||{};for(const k in DEF)if(typeof c[k]==='string')CFG[k]=c[k].trim();aplicarCfg();}).catch(()=>{});refrescar();}
 }
 start({});
 }
