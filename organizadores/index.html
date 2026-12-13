@@ -187,9 +187,13 @@ dialog{border:0;padding:0;border-radius:20px;background:var(--card);color:var(--
 <dialog id="d-exp" aria-labelledby="de-t"><div class="dlg">
  <div class="dlg-h"><h2 id="de-t">Exportar</h2><button type="button" class="x" data-close aria-label="Cerrar">×</button></div>
  <div class="dlg-b">
-  <p class="mut small">La lista trae una fila por familia con integrantes, cantidades por edad, montos y estado del pago. Todo queda también en la planilla de Google.</p>
-  <div class="row"><button type="button" class="btn pri sm" id="de-csv">Descargar lista (CSV)</button><button type="button" class="btn line sm" id="de-cp">Copiar lista para Excel</button></div>
-  <div class="prev-c"><b>Resumen para la granja o el grupo</b><p class="small" id="de-res"></p><div class="row"><button type="button" class="btn line sm" id="de-rcp">Copiar resumen</button></div></div>
+  <b>Para Granja La Colonial</b>
+  <p class="small" style="white-space:pre-line" id="de-res"></p>
+  <p class="mut small">Dos hojas con totales por familia y lista de asistentes. Incluye a todos los que confirmaron, aunque tengan pagos pendientes. Sin teléfonos, pagos ni notas.</p>
+  <div class="row"><button type="button" class="btn pri sm" id="de-granja">Descargar Excel para la granja</button><button type="button" class="btn line sm" id="de-rcp">Copiar resumen</button></div>
+  <details class="prev-c"><summary>Uso interno · Datos privados y pagos</summary>
+  <p class="small">Incluye teléfonos, aportes, notas y respuestas negativas. No compartir con la granja.</p>
+  <div class="row"><button type="button" class="btn line sm" id="de-csv">Descargar CSV interno</button><button type="button" class="btn line sm" id="de-cp">Copiar lista interna</button></div></details>
  </div>
 </div></dialog>
 
@@ -465,8 +469,75 @@ function filas(){
 }
 const csv=()=>'﻿'+filas().map(r=>r.map(c=>{const s=String(c??'');return/[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\r\n');
 const tsv=()=>filas().map(r=>r.map(c=>String(c??'').replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
-function resumenTxt(){let pers=0,a=0,n=0,m=0,esp=0,rec=0,fam=0;for(const f of ORG.fam.values()){if(f.asiste===false)continue;fam++;const r=resumen(f.ints);pers+=r.total;a+=r.a;n+=r.n;m+=r.m;esp+=r.t;rec+=pagadoDe(f);}return'Cumple de Natividad: '+plural(pers,'persona confirmada','personas confirmadas')+' ('+a+' desde 13 años, '+n+' de 6 a 12 y '+plural(m,'menor de 6','menores de 6')+'), en '+plural(fam,'familia','familias')+'. Aporte esperado: '+gs(esp)+'. Recibido: '+gs(rec)+'. Falta: '+gs(Math.max(0,esp-rec))+'.';}
-$('#de-csv').addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='invitados-cumple-natividad.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Lista descargada');}catch(e){copiar(tsv(),'No se pudo descargar; copié la lista para pegarla en Excel.');}});
+const eventoGranja='Granja La Colonial · 25 de diciembre de 2026 · 10:00';
+function gruposGranja(){
+ const orden=new Intl.Collator('es',{sensitivity:'base',numeric:true});
+ return [...ORG.fam.values()].filter(f=>f.asiste!==false).map(f=>({
+  nombre:String(f.contacto||'Sin nombre').trim(), personas:[...(f.ints||[])].sort((a,b)=>orden.compare(a.nombre,b.nombre)), ...resumen(f.ints)
+ })).sort((a,b)=>orden.compare(a.nombre,b.nombre));
+}
+function resumenTxt(){
+ const grupos=gruposGranja(),r=resumen(grupos.flatMap(g=>g.personas));
+ return ['Cumple de Natividad · '+eventoGranja,r.total+' personas confirmadas en '+grupos.length+' familias',r.a+' de 13 años o más · '+r.n+' de 6 a 12 años · '+r.m+' menores de 6 años'].join('\n');
+}
+function cargarExcel(){
+ if(window.ExcelJS)return Promise.resolve();
+ return new Promise((ok,fail)=>{
+  const s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+  s.integrity='sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
+  s.crossOrigin='anonymous';s.onload=ok;s.onerror=fail;document.head.append(s);
+ });
+}
+async function libroGranja(grupos){
+ const libro=new ExcelJS.Workbook(), personas=grupos.flatMap(g=>g.personas),r=resumen(personas);
+ const corte=new Date().toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'});
+ function hoja(nombre,anchos,titulos){
+  const h=libro.addWorksheet(nombre,{views:[{state:'frozen',ySplit:6}],pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:6'}});
+  h.headerFooter.oddFooter='&L'+nombre+'&RPágina &P de &N';
+  h.columns=anchos.map(width=>({width}));
+  function fila(datos,fondo,alto,oscuro=false,unir=false){
+   const row=h.addRow(datos);row.height=alto;
+   if(unir)h.mergeCells(row.number,1,row.number,anchos.length);
+   row.eachCell((c,i)=>{
+    c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+fondo}};
+    c.font={name:'Calibri',size:row.number===1?16:11,bold:row.number<=6||oscuro,color:{argb:oscuro?'FFFFFFFF':'FF163D35'}};
+    c.alignment={vertical:'middle',horizontal:unir||typeof c.value==='number'||row.number===6?'center':'left',wrapText:true};
+   });
+  }
+  fila(['Cumple de Natividad · '+nombre],'123F34',34,true,true);
+  fila([eventoGranja],'DCEFE7',24,false,true);
+  fila([r.total+' personas confirmadas   /   '+grupos.length+' familias'],'F9E8BE',28,false,true);
+  fila([r.a+' de 13 años o más     •     '+r.n+' de 6 a 12 años     •     '+r.m+' menores de 6 años'],'FFF6E2',22,false,true);
+  fila(['Lista generada el '+corte+' (Paraguay)'],'FFFFFF',21,false,true);
+  fila(titulos,'216653',34,true);
+  return (datos,i,alto)=>fila(datos,i%2?'ECF5F1':'FFFFFF',alto);
+ }
+ const familia=hoja('Familias',[7,34,13,13,13,10],['N.º','Contacto familiar','13 años o más','6 a 12 años','Menos de 6 años','Total']);
+ const lista=hoja('Asistentes',[7,30,32,21],['N.º','Contacto familiar','Nombre del asistente','Grupo de edad']);
+ let num=0;
+ grupos.forEach((g,i)=>{
+  const alto=s=>Math.max(26,17*Math.ceil(s.length/23));
+  familia([i+1,g.nombre,g.a,g.n,g.m,g.total],i,alto(g.nombre));
+  for(const p of g.personas)lista([++num,g.nombre,String(p.nombre),p.edad<6?'Menos de 6 años':p.edad<13?'6 a 12 años':'13 años o más'],i,Math.max(alto(g.nombre),alto(String(p.nombre))));
+ });
+ return libro.xlsx.writeBuffer();
+}
+$('#de-granja').addEventListener('click',async e=>{
+ const grupos=gruposGranja(),btn=e.currentTarget;
+ if(!ORG.ok||!grupos.length)return toast('Todavía no hay asistentes confirmados.');
+ const mal=grupos.find(g=>!g.total||g.total!==g.personas.length||g.personas.some(p=>!String(p.nombre||'').trim()));
+ if(mal)return toast('Revisá los nombres y edades de la familia de '+mal.nombre);
+ btn.disabled=true;btn.textContent='Preparando Excel…';
+ try{
+  await cargarExcel();
+  const url=URL.createObjectURL(new Blob([await libroGranja(grupos)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a=document.createElement('a');a.href=url;a.download='Natividad-Granja-La-Colonial-2026-12-25.xlsx';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(err){toast('No se pudo crear el Excel. Revisá tu conexión y volvé a intentar.',7000);}
+ finally{btn.disabled=false;btn.textContent='Descargar Excel para la granja';}
+});
+$('#de-csv').addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Natividad-PRIVADO.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Lista descargada');}catch(e){copiar(tsv(),'No se pudo descargar; copié la lista para pegarla en Excel.');}});
 $('#de-cp').addEventListener('click',()=>copiar(tsv(),'Lista copiada: pegala en Excel o Google Sheets'));
 $('#de-rcp').addEventListener('click',()=>copiar(resumenTxt(),'Resumen copiado'));
 const CF=['whatsappNombre','whatsapp','banco','titular','cuenta','ci','alias','otro','mapa','link'];
