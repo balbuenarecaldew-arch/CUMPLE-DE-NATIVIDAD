@@ -318,7 +318,12 @@ const edadOk=v=>/^\d{1,3}$/.test(String(v??'').trim())&&+v<=110;
 const tarifa=e=>e<=5?0:e<=12?EV.precio/2:EV.precio;
 const precioTxt=e=>tarifa(e)?gs(tarifa(e)):'Gratis';
 const catTxt=e=>e<=5?'Menor de 6 años':e<=12?'De 6 a 12 años':'Desde 13 años';
-function resumen(ints){let a=0,n=0,m=0,t=0;for(const p of ints||[]){if(!p||!edadOk(p.edad))continue;const e=+p.edad;t+=tarifa(e);if(e<=5)m++;else if(e<=12)n++;else a++;}return{a,n,m,t,total:a+n+m};}
+/* La cumpleañera figura en la lista, pero no paga su lugar. */
+const CUMPLEANERA='natividad romero';
+const esCumple=p=>String(p&&p.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase()===CUMPLEANERA;
+const montoP=p=>esCumple(p)?0:tarifa(+p.edad);
+const precioP=p=>esCumple(p)?'Sin cargo':precioTxt(+p.edad);
+function resumen(ints){let a=0,n=0,m=0,t=0;for(const p of ints||[]){if(!p||!edadOk(p.edad))continue;const e=+p.edad;t+=montoP(p);if(e<=5)m++;else if(e<=12)n++;else a++;}return{a,n,m,t,total:a+n+m};}
 const soloDig=t=>String(t??'').replace(/\D/g,'');
 function telWa(t){let d=soloDig(t);if(!d)return'';if(d.startsWith('595'))return d.length>=11?d:'';if(d.startsWith('0'))d=d.slice(1);return d.length>=8&&d.length<=10?'595'+d:'';}
 function telFmt(t){const d=soloDig(t);const l=d.startsWith('595')?'0'+d.slice(3):d;return l.length===10?l.slice(0,4)+' '+l.slice(4,7)+' '+l.slice(7):String(t??'');}
@@ -360,7 +365,7 @@ function sincVer(){if(VER&&REG&&REG.codigo===VER.codigo&&!REG.verificado){REG.ve
 addEventListener('hashchange',()=>{if(leerHash()){sincVer();EDIT=false;renderEstado();toast('¡Tu pago está verificado!');setTimeout(()=>$('#confirmar').scrollIntoView(),200);}});
 
 const rowHTML=(p,pre)=>`<div class="int" data-u="${p.u}"><label class="fld"><span class="sr">Nombre</span><input id="${pre}n-${p.u}" data-k="nombre" placeholder="Nombre y apellido" value="${esc(p.nombre)}" autocomplete="off" maxlength="80"></label><label class="fld"><span class="sr">Edad</span><input id="${pre}e-${p.u}" data-k="edad" inputmode="numeric" maxlength="3" placeholder="Edad" value="${esc(p.edad)}" autocomplete="off"></label><button type="button" class="x" data-del aria-label="Quitar a esta persona">×</button><p class="int-p" id="${pre}p-${p.u}"></p></div>`;
-const lineaPrecio=e=>edadOk(e)?catTxt(+e)+' · '+precioTxt(+e):'';
+const lineaPrecio=p=>edadOk(p.edad)?(esCumple(p)?'Cumpleañera':catTxt(+p.edad))+' · '+precioP(p):'';
 function personas(){if(!F.asiste)return[];return[{nombre:F.nombre.trim(),edad:String(F.edad).trim()}].concat(F.ints.filter(p=>p.nombre.trim()||String(p.edad).trim()).map(p=>({nombre:p.nombre.trim(),edad:String(p.edad).trim()})));}
 function detalle(r){const nb=t=>t.replace(/ /g,'\u00a0'),x=[];if(r.a)x.push(r.a+' desde 13 años');if(r.n)x.push(r.n+' de 6 a 12');if(r.m)x.push(plural(r.m,'menor de 6','menores de 6'));return[plural(r.total,'persona','personas')].concat(x).map(nb).join(' · ');}
 
@@ -372,8 +377,8 @@ function cargarForm(){
  renderPago();calc();
 }
 function calc(){
- $('#f-edad-p').textContent=lineaPrecio(F.edad);
- for(const p of F.ints){const el=$('#ip-'+p.u);if(el)el.textContent=lineaPrecio(p.edad);}
+ $('#f-edad-p').textContent=lineaPrecio({nombre:F.nombre,edad:F.edad});
+ for(const p of F.ints){const el=$('#ip-'+p.u);if(el)el.textContent=lineaPrecio(p);}
  const r=resumen(personas());
  $('#sum-t').textContent=gs(r.t);
  $('#sum-d').textContent=edadOk(F.edad)?detalle(r):'Escribí tu edad y la de tus acompañantes.';
@@ -393,7 +398,7 @@ function renderPago(){
 function armarReg(){const per=personas(),r=resumen(per),prev=EDIT&&REG?REG:null;return{codigo:F.codigo,asiste:F.asiste,contacto:F.nombre.trim(),tel:F.tel.trim(),ints:per.filter(p=>edadOk(p.edad)).map(p=>({nombre:p.nombre,edad:+p.edad})),total:r.t,personas:r.total,metodo:F.metodo,mensaje:F.mensaje.trim(),nota:F.nota.trim(),enviado:Date.now(),version:prev?(prev.version||1)+1:1,comp:prev&&prev.asiste&&r.t<=prev.total?(prev.comp||0):0};}
 function mensajeConf(r){
  const L=[(r.version>1?'*Actualización':'*Confirmación')+' · Cumple de Natividad*','Código: '+r.codigo,'Asistencia: '+(r.asiste?'Sí, vamos':'No podremos ir'),'Contacto: '+r.contacto+(soloDig(r.tel)?' ('+telFmt(r.tel)+')':'')];
- if(r.asiste){L.push('','Integrantes ('+r.ints.length+'):');r.ints.forEach((p,i)=>L.push((i+1)+'. '+p.nombre+' — '+p.edad+(p.edad===1?' año':' años')+' — '+precioTxt(p.edad)));L.push('','*Total: '+gs(r.total)+'*','Pago: '+(r.metodo==='efectivo'?'Efectivo':'Transferencia — adjunto el comprobante'));}
+ if(r.asiste){L.push('','Integrantes ('+r.ints.length+'):');r.ints.forEach((p,i)=>L.push((i+1)+'. '+p.nombre+' — '+p.edad+(p.edad===1?' año':' años')+' — '+precioP(p)));L.push('','*Total: '+gs(r.total)+'*','Pago: '+(r.metodo==='efectivo'?'Efectivo':'Transferencia — adjunto el comprobante'));}
  if(r.nota)L.push('Nota: '+r.nota);
  if(r.mensaje)L.push('','Mensaje para Natividad:',r.mensaje);
  return L.join('\n');

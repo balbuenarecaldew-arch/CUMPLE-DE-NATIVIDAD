@@ -222,7 +222,12 @@ const edadOk=v=>/^\d{1,3}$/.test(String(v??'').trim())&&+v<=110;
 const tarifa=e=>e<=5?0:e<=12?PRECIO/2:PRECIO;
 const precioTxt=e=>tarifa(e)?gs(tarifa(e)):'Gratis';
 const catTxt=e=>e<=5?'Menor de 6 años':e<=12?'De 6 a 12 años':'Desde 13 años';
-function resumen(ints){let a=0,n=0,m=0,t=0;for(const p of ints||[]){if(!p||!edadOk(p.edad))continue;const e=+p.edad;t+=tarifa(e);if(e<=5)m++;else if(e<=12)n++;else a++;}return{a,n,m,t,total:a+n+m};}
+/* La cumpleañera figura en la lista, pero no paga su lugar. */
+const CUMPLEANERA='natividad romero';
+const esCumple=p=>String(p&&p.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase()===CUMPLEANERA;
+const montoP=p=>esCumple(p)?0:tarifa(+p.edad);
+const precioP=p=>esCumple(p)?'Sin cargo':precioTxt(+p.edad);
+function resumen(ints){let a=0,n=0,m=0,t=0,c=0;for(const p of ints||[]){if(!p||!edadOk(p.edad))continue;const e=+p.edad;t+=montoP(p);if(esCumple(p))c++;if(e<=5)m++;else if(e<=12)n++;else a++;}return{a,n,m,t,c,total:a+n+m};}
 const soloDig=t=>String(t??'').replace(/\D/g,'');
 function telWa(t){let d=soloDig(t);if(!d)return'';if(d.startsWith('595'))return d.length>=11?d:'';if(d.startsWith('0'))d=d.slice(1);return d.length>=8&&d.length<=10?'595'+d:'';}
 function telFmt(t){const d=soloDig(t);const l=d.startsWith('595')?'0'+d.slice(3):d;return l.length===10?l.slice(0,4)+' '+l.slice(4,7)+' '+l.slice(7):String(t??'');}
@@ -381,7 +386,7 @@ $('#dv-del').addEventListener('click',async()=>{
 /* editor de familia */
 let DF=null;
 const rowHTML=(p,pre)=>`<div class="int" data-u="${p.u}"><label class="fld"><span class="sr">Nombre</span><input id="${pre}n-${p.u}" data-k="nombre" placeholder="Nombre y apellido" value="${esc(p.nombre)}" autocomplete="off" maxlength="60"></label><label class="fld"><span class="sr">Edad</span><input id="${pre}e-${p.u}" data-k="edad" inputmode="numeric" maxlength="3" placeholder="Edad" value="${esc(p.edad)}" autocomplete="off"></label><button type="button" class="x" data-del aria-label="Quitar a esta persona">×</button><p class="int-p" id="${pre}p-${p.u}"></p></div>`;
-const lineaPrecio=e=>edadOk(e)?catTxt(+e)+' · '+precioTxt(+e):'';
+const lineaPrecio=p=>edadOk(p.edad)?(esCumple(p)?'Cumpleañera':catTxt(+p.edad))+' · '+precioP(p):'';
 function detalle(r){const nb=t=>t.replace(/ /g,' '),x=[];if(r.a)x.push(r.a+' desde 13 años');if(r.n)x.push(r.n+' de 6 a 12');if(r.m)x.push(plural(r.m,'menor de 6','menores de 6'));return[plural(r.total,'persona','personas')].concat(x).map(nb).join(' · ');}
 function abrirFam(id){
  const f=id?ORG.fam.get(id):null,b=f||{};
@@ -394,7 +399,7 @@ function abrirFam(id){
  $('#df-ints').innerHTML=DF.ints.map(p=>rowHTML(p,'x')).join('');
  dfCalc();abrir($('#d-fam'));
 }
-function dfCalc(){$('#df-form').classList.toggle('no-as',!DF.asiste);for(const p of DF.ints){const el=$('#xp-'+p.u);if(el)el.textContent=lineaPrecio(p.edad);}const r=resumen(DF.ints);$('#df-tot').textContent='Total '+gs(r.t)+' · '+detalle(r);}
+function dfCalc(){$('#df-form').classList.toggle('no-as',!DF.asiste);for(const p of DF.ints){const el=$('#xp-'+p.u);if(el)el.textContent=lineaPrecio(p);}const r=resumen(DF.ints);$('#df-tot').textContent='Total '+gs(r.t)+' · '+detalle(r);}
 $('#df-form').addEventListener('input',e=>{const t=e.target;if(t.name==='df-as')DF.asiste=t.value==='si';else if(t.dataset.k){const row=t.closest('.int'),p=row&&DF.ints.find(x=>x.u===row.dataset.u);if(p)p[t.dataset.k]=t.value;}dfCalc();});
 $('#df-form').addEventListener('change',e=>{if(e.target.name==='df-as'){DF.asiste=e.target.value==='si';dfCalc();}});
 $('#df-form').addEventListener('click',e=>{
@@ -445,7 +450,7 @@ function prevPegar(){
  if(!txt.trim()){el.innerHTML='';btn.disabled=true;return;}
  if(!DP){el.innerHTML='<p class="err-t">No reconozco este mensaje. Tiene que ser la confirmación que genera la invitación (empieza con “Confirmación · Cumple de Natividad”).</p>';btn.disabled=true;return;}
  const r=resumen(DP.ints),ex=DP.codigo&&ORG.fam.get(DP.codigo);
- el.innerHTML=`<div class="prev-c"><p><b>${esc(DP.contacto)}</b>${DP.tel?' · '+esc(telFmt(DP.tel)):''}${DP.codigo?' · '+esc(DP.codigo):''}</p>${DP.asiste?`<p class="small">${DP.ints.map(p=>esc(p.nombre)+' ('+p.edad+') · '+precioTxt(p.edad)).join('<br>')}</p><p><b>Total ${gs(r.t)}</b> · ${DP.metodo==='efectivo'?'Efectivo':'Transferencia'}</p>`:'<p>No asiste.</p>'}${DP.nota?`<p class="small">Nota: ${esc(DP.nota)}</p>`:''}${DP.mensaje?`<p class="small mut">Mensaje: ${esc(DP.mensaje)}</p>`:''}${ex?`<p class="warn-t">Ya existe una familia con el código ${esc(DP.codigo)}: se va a actualizar.</p>`:''}</div>`;
+ el.innerHTML=`<div class="prev-c"><p><b>${esc(DP.contacto)}</b>${DP.tel?' · '+esc(telFmt(DP.tel)):''}${DP.codigo?' · '+esc(DP.codigo):''}</p>${DP.asiste?`<p class="small">${DP.ints.map(p=>esc(p.nombre)+' ('+p.edad+') · '+precioP(p)).join('<br>')}</p><p><b>Total ${gs(r.t)}</b> · ${DP.metodo==='efectivo'?'Efectivo':'Transferencia'}</p>`:'<p>No asiste.</p>'}${DP.nota?`<p class="small">Nota: ${esc(DP.nota)}</p>`:''}${DP.mensaje?`<p class="small mut">Mensaje: ${esc(DP.mensaje)}</p>`:''}${ex?`<p class="warn-t">Ya existe una familia con el código ${esc(DP.codigo)}: se va a actualizar.</p>`:''}</div>`;
  btn.disabled=false;btn.textContent=ex?'Actualizar familia':'Guardar familia';
 }
 $('#dp-txt').addEventListener('input',prevPegar);
@@ -480,16 +485,17 @@ function gruposGranja(){
   nombre:String(f.contacto||'Sin nombre').trim(), personas:[...(f.ints||[])].sort((a,b)=>orden.compare(a.nombre,b.nombre)), ...resumen(f.ints)
  })).sort((a,b)=>orden.compare(a.nombre,b.nombre));
 }
-const grupoEdad=p=>!edadOk(p.edad)?'edad sin cargar':+p.edad<=5?'menor de 6 años':+p.edad<=12?'6 a 12 años':'';
+const grupoEdad=p=>esCumple(p)?'cumpleañera':!edadOk(p.edad)?'edad sin cargar':+p.edad<=5?'menor de 6 años':+p.edad<=12?'6 a 12 años':'';
 const nombreDe=p=>String(p.nombre||'').trim()||'Sin nombre';
-const montoDe=p=>edadOk(p.edad)?precioTxt(+p.edad).replace('Gratis','gratis'):'sin monto';
+const montoDe=p=>edadOk(p.edad)?precioP(p).toLowerCase().replace('gs.','Gs.'):'sin monto';
 const detalleDe=p=>[grupoEdad(p),montoDe(p)].filter(Boolean).join(', ');
 function totalesTxt(grupos){
  const r=resumen(grupos.flatMap(g=>g.personas)),sin=grupos.reduce((t,g)=>t+g.personas.length-g.total,0);
  return ['TOTAL: '+plural(r.total,'persona','personas')+' en '+plural(grupos.length,'familia','familias'),
-  '13 años o más: '+r.a+' × '+gs(PRECIO)+' = '+gs(r.a*PRECIO),
+  '13 años o más: '+(r.a-r.c)+' × '+gs(PRECIO)+' = '+gs((r.a-r.c)*PRECIO),
   '6 a 12 años: '+r.n+' × '+gs(PRECIO/2)+' = '+gs(r.n*PRECIO/2),
   'Menores de 6 años: '+r.m+' (gratis)',
+  ...(r.c?['Cumpleañera: '+r.c+' (sin cargo)']:[]),
   'MONTO TOTAL: '+gs(r.t)].concat(sin?['Atención: '+plural(sin,'persona sin edad cargada no está sumada','personas sin edad cargada no están sumadas')+'.']:[]).join('\n');
 }
 /* Los asteriscos ponen los subtítulos en negrita al pegarlos en WhatsApp. */
@@ -522,6 +528,7 @@ function imagenesLista(grupos){
  }
  /* Un renglón: texto a la izquierda (con salto si no entra) y monto a la derecha. */
  function renglon(izq,der,{px=33,peso='',sangria=0,color=NEGRO,antes=0,linea=false}={}){
+  px=Math.round(px*k);antes=Math.round(antes*k);
   const font=letra(px,peso);med.font=font;const dw=der?med.measureText(der).width+30:0;
   const ls=partir(izq,font,W-2*M-sangria-dw),alto=Math.round(px*1.42);
   return{h:antes+ls.length*alto+(linea?12:0),pinta(c,y){
@@ -535,12 +542,13 @@ function imagenesLista(grupos){
  const alto=b=>b.reduce((t,x)=>t+x.h,0);
  const titulo=()=>[centro('Cumple de Natividad',60,'bold'),centro('Lista de invitados confirmados',36,''),centro(eventoGranja,28,'',GRIS),raya(3)];
  const corrido=()=>[centro('Cumple de Natividad · Lista de invitados',28,'',GRIS),raya(1,6,6)];
- const hojas=[];let hoja,usado;
+ let hojas=[],hoja,usado,k=1;
  const TOPE=H-M-PIE-M/2;
  const nueva=()=>{hoja=hojas.length?corrido():titulo();usado=alto(hoja);hojas.push(hoja);};
  const poner=b=>{for(const x of b){hoja.push(x);usado+=x.h;}};
  const VACIA=TOPE-alto(corrido());
- nueva();
+ function armar(escala){
+ k=escala;hojas=[];nueva();
  for(const g of grupos){
   const cab=t=>renglon(t,plural(g.personas.length,'persona','personas')+' · '+gs(g.t),{px:36,peso:'bold',antes:22,linea:true});
   const filas=g.personas.map((p,i)=>{const e=grupoEdad(p);return renglon((i+1)+'. '+nombreDe(p)+(e?' ('+e+')':''),montoDe(p),{sangria:20});});
@@ -554,14 +562,20 @@ function imagenesLista(grupos){
  }
  const r=resumen(grupos.flatMap(g=>g.personas)),sin=grupos.reduce((t,g)=>t+g.personas.length-g.total,0);
  const fin=[raya(3,30,10),
-  renglon('13 años o más: '+r.a+' × '+gs(PRECIO),gs(r.a*PRECIO)),
+  renglon('13 años o más: '+(r.a-r.c)+' × '+gs(PRECIO),gs((r.a-r.c)*PRECIO)),
   renglon('6 a 12 años: '+r.n+' × '+gs(PRECIO/2),gs(r.n*PRECIO/2)),
   renglon('Menores de 6 años: '+r.m,'gratis'),
+  ...(r.c?[renglon('Cumpleañera: '+r.c,'sin cargo')]:[]),
   raya(1,8,8),
   renglon('TOTAL: '+plural(r.total,'persona','personas'),gs(r.t),{px:44,peso:'bold'})];
  if(sin)fin.push(renglon('Atención: '+plural(sin,'persona sin edad cargada no está sumada','personas sin edad cargada no están sumadas')+'.','',{px:28,color:GRIS,antes:10}));
  if(usado+alto(fin)>TOPE)nueva();
  poner(fin);
+ return hojas;
+ }
+ /* Si con letra apenas más chica entra en menos hojas, se usa esa. */
+ const opciones=[1,.94,.88].map(armar);
+ hojas=opciones.reduce((m,h)=>h.length<m.length?h:m);
  const corte=new Date().toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'});
  return Promise.all(hojas.map((b,i)=>new Promise((ok,mal)=>{
   const c=document.createElement('canvas');c.width=W;c.height=i<hojas.length-1?H:Math.min(H,Math.ceil(M+alto(b)+M/2+PIE));
@@ -625,7 +639,7 @@ async function libroGranja(grupos){
  grupos.forEach((g,i)=>{
   const alto=s=>Math.max(26,17*Math.ceil(s.length/23));
   familia.dato([i+1,g.nombre,g.a,g.n,g.m,g.total,g.t],i,alto(g.nombre));
-  for(const p of g.personas)lista.dato([++num,g.nombre,String(p.nombre),p.edad<6?'Menos de 6 años':p.edad<13?'6 a 12 años':'13 años o más',tarifa(+p.edad)],i,Math.max(alto(g.nombre),alto(String(p.nombre))));
+  for(const p of g.personas)lista.dato([++num,g.nombre,String(p.nombre),p.edad<6?'Menos de 6 años':p.edad<13?'6 a 12 años':'13 años o más',montoP(p)],i,Math.max(alto(g.nombre),alto(String(p.nombre))));
  });
  familia.total(['','TOTAL',r.a,r.n,r.m,r.total,r.t],[3,4,5,6,7]);
  lista.total(['','TOTAL',plural(r.total,'persona','personas'),'',r.t],[5]);
