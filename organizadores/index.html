@@ -194,7 +194,7 @@ dialog{border:0;padding:0;border-radius:20px;background:var(--card);color:var(--
   <p class="small" style="white-space:pre-line" id="de-res"></p>
   <div class="res-l" id="de-lista" role="region" aria-label="Invitados por familia o representante" tabindex="0" hidden></div>
   <p class="mut small">El Excel tiene dos hojas: totales por familia y lista de asistentes, las dos con montos sumados. Incluye a todos los que confirmaron, aunque tengan pagos pendientes. No muestra teléfonos, quién pagó ni notas.</p>
-  <div class="row"><button type="button" class="btn pri sm" id="de-granja">Descargar Excel para la granja</button><button type="button" class="btn line sm" id="de-rcp">Copiar resumen</button></div>
+  <div class="row"><button type="button" class="btn pri sm" id="de-granja">Descargar Excel para la granja</button><button type="button" class="btn line sm" id="de-img">Descargar imagen</button><button type="button" class="btn line sm" id="de-comp" hidden>Compartir imagen</button><button type="button" class="btn line sm" id="de-rcp">Copiar resumen</button></div>
   <details class="prev-c"><summary>Uso interno · Datos privados y pagos</summary>
   <p class="small">Incluye teléfonos, aportes, notas y respuestas negativas. No compartir con la granja.</p>
   <div class="row"><button type="button" class="btn line sm" id="de-csv">Descargar CSV interno</button><button type="button" class="btn line sm" id="de-cp">Copiar lista interna</button></div></details>
@@ -505,6 +505,82 @@ function abrirExp(){
  $('#de-res').textContent=totalesTxt(grupos);l.innerHTML=resumenHTML(grupos);l.hidden=!grupos.length;
  abrir($('#d-exp'));l.scrollTop=0;
 }
+/* Lista como imagen: hojas de hasta 1200×1600, la medida que WhatsApp no achica. */
+function imagenesLista(grupos){
+ const W=1200,H=1600,M=80,PIE=70,NEGRO='#1a1a1a',GRIS='#555',SERIF="Georgia,'Times New Roman',serif";
+ const med=document.createElement('canvas').getContext('2d');
+ const letra=(px,peso='')=>(peso+' '+px+'px '+SERIF).trim();
+ function partir(txt,font,ancho){
+  med.font=font;const out=[];let l='';
+  for(let w of String(txt).split(/\s+/)){
+   if(l&&med.measureText(l+' '+w).width<=ancho){l+=' '+w;continue;}
+   if(l)out.push(l);
+   while(med.measureText(w).width>ancho){let n=w.length-1;while(n>1&&med.measureText(w.slice(0,n)).width>ancho)n--;out.push(w.slice(0,n));w=w.slice(n);}
+   l=w;
+  }
+  out.push(l);return out;
+ }
+ /* Un renglón: texto a la izquierda (con salto si no entra) y monto a la derecha. */
+ function renglon(izq,der,{px=33,peso='',sangria=0,color=NEGRO,antes=0,linea=false}={}){
+  const font=letra(px,peso);med.font=font;const dw=der?med.measureText(der).width+30:0;
+  const ls=partir(izq,font,W-2*M-sangria-dw),alto=Math.round(px*1.42);
+  return{h:antes+ls.length*alto+(linea?12:0),pinta(c,y){
+   c.font=font;c.fillStyle=color;c.textAlign='left';ls.forEach((t,i)=>c.fillText(t,M+sangria,y+antes+alto*i+px));
+   if(der){c.textAlign='right';c.fillText(der,W-M,y+antes+px);}
+   if(linea){c.fillStyle='#999';c.fillRect(M,y+antes+ls.length*alto+4,W-2*M,1);}
+  }};
+ }
+ const centro=(txt,px,peso,color=NEGRO)=>({h:Math.round(px*1.5),pinta(c,y){c.font=letra(px,peso);c.fillStyle=color;c.textAlign='center';c.fillText(txt,W/2,y+px);}});
+ const raya=(g,antes=14,despues=14)=>({h:antes+g+despues,pinta(c,y){c.fillStyle=NEGRO;c.fillRect(M,y+antes,W-2*M,g);}});
+ const alto=b=>b.reduce((t,x)=>t+x.h,0);
+ const titulo=()=>[centro('Cumple de Natividad',60,'bold'),centro('Lista de invitados confirmados',36,''),centro(eventoGranja,28,'',GRIS),raya(3)];
+ const corrido=()=>[centro('Cumple de Natividad · Lista de invitados',28,'',GRIS),raya(1,6,6)];
+ const hojas=[];let hoja,usado;
+ const TOPE=H-M-PIE-M/2;
+ const nueva=()=>{hoja=hojas.length?corrido():titulo();usado=alto(hoja);hojas.push(hoja);};
+ const poner=b=>{for(const x of b){hoja.push(x);usado+=x.h;}};
+ const VACIA=TOPE-alto(corrido());
+ nueva();
+ for(const g of grupos){
+  const cab=t=>renglon(t,plural(g.personas.length,'persona','personas'),{px:38,peso:'bold',antes:22,linea:true});
+  const filas=g.personas.map((p,i)=>{const e=grupoEdad(p);return renglon((i+1)+'. '+nombreDe(p)+(e?' ('+e+')':''),montoDe(p),{sangria:20});});
+  filas.push(renglon('Subtotal',gs(g.t),{peso:'bold',sangria:20}));
+  const todo=[cab(g.nombre),...filas],h=alto(todo);
+  if(usado+h<=TOPE){poner(todo);continue;}
+  if(h<=VACIA){nueva();poner(todo);continue;}
+  /* Familia más larga que una hoja: sigue en la siguiente con el mismo subtítulo. */
+  if(usado+alto(todo.slice(0,3))>TOPE)nueva();
+  poner([todo[0]]);
+  for(const f of filas){if(usado+f.h>TOPE){nueva();poner([cab(g.nombre+' (continuación)')]);}poner([f]);}
+ }
+ const r=resumen(grupos.flatMap(g=>g.personas)),sin=grupos.reduce((t,g)=>t+g.personas.length-g.total,0);
+ const fin=[raya(3,30,10),
+  renglon('13 años o más: '+r.a+' × '+gs(PRECIO),gs(r.a*PRECIO)),
+  renglon('6 a 12 años: '+r.n+' × '+gs(PRECIO/2),gs(r.n*PRECIO/2)),
+  renglon('Menores de 6 años: '+r.m,'gratis'),
+  raya(1,8,8),
+  renglon('TOTAL: '+plural(r.total,'persona','personas'),gs(r.t),{px:44,peso:'bold'})];
+ if(sin)fin.push(renglon('Atención: '+plural(sin,'persona sin edad cargada no está sumada','personas sin edad cargada no están sumadas')+'.','',{px:28,color:GRIS,antes:10}));
+ if(usado+alto(fin)>TOPE)nueva();
+ poner(fin);
+ const corte=new Date().toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'});
+ return Promise.all(hojas.map((b,i)=>new Promise((ok,mal)=>{
+  const c=document.createElement('canvas');c.width=W;c.height=i<hojas.length-1?H:Math.min(H,Math.ceil(M+alto(b)+M/2+PIE));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);
+  let y=M;for(const f of b){f.pinta(x,y);y+=f.h;}
+  x.font=letra(24);x.fillStyle=GRIS;x.textAlign='left';x.fillText('Lista del '+corte,M,c.height-40);
+  if(hojas.length>1){x.textAlign='right';x.fillText('Hoja '+(i+1)+' de '+hojas.length,W-M,c.height-40);}
+  c.toBlob(bl=>bl?ok(new File([bl],'Natividad-invitados'+(hojas.length>1?'-'+(i+1)+'-de-'+hojas.length:'')+'.png',{type:'image/png'})):mal(new Error('imagen')),'image/png');
+ })));
+}
+async function conImagenes(btn,usar){
+ const grupos=gruposGranja();
+ if(!ORG.ok||!grupos.length)return toast('Todavía no hay asistentes confirmados.');
+ btn.disabled=true;
+ try{await usar(await imagenesLista(grupos));}
+ catch(e){if(e.name!=='AbortError')toast('No se pudo crear la imagen. Volvé a intentar.');}
+ finally{btn.disabled=false;}
+}
 function cargarExcel(){
  if(window.ExcelJS)return Promise.resolve();
  return new Promise((ok,fail)=>{
@@ -572,6 +648,16 @@ $('#de-granja').addEventListener('click',async e=>{
 });
 $('#de-csv').addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Natividad-PRIVADO.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Lista descargada');}catch(e){copiar(tsv(),'No se pudo descargar; copié la lista para pegarla en Excel.');}});
 $('#de-cp').addEventListener('click',()=>copiar(tsv(),'Lista copiada: pegala en Excel o Google Sheets'));
+$('#de-img').addEventListener('click',e=>conImagenes(e.currentTarget,async fs=>{
+ for(const f of fs){
+  const url=URL.createObjectURL(f),a=document.createElement('a');a.href=url;a.download=f.name;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  if(fs.length>1)await new Promise(ok=>setTimeout(ok,500));
+ }
+ toast(fs.length>1?'Se descargaron '+fs.length+' imágenes':'Imagen descargada');
+}));
+try{$('#de-comp').hidden=!(navigator.canShare&&navigator.canShare({files:[new File([''],'a.png',{type:'image/png'})]}));}catch(e){}
+$('#de-comp').addEventListener('click',e=>conImagenes(e.currentTarget,fs=>navigator.share({files:fs})));
 $('#de-rcp').addEventListener('click',()=>copiar(resumenTxt(),'Resumen copiado'));
 const CF=['whatsappNombre','whatsapp','banco','titular','cuenta','ci','alias','otro','mapa','link'];
 function abrirCfg(){for(const k of CF)$('#cf-'+k).value=CFG[k]||'';abrir($('#d-cfg'));}
