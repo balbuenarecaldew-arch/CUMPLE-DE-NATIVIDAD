@@ -69,7 +69,7 @@ dialog{border:0;padding:0;border-radius:20px;background:var(--card);color:var(--
 .chk{display:flex;gap:10px;align-items:center;font-weight:600;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--or);flex:none}
 .dv-img{width:100%;max-height:62vh;object-fit:contain;background:var(--ors);border-radius:14px}
 .h3s{font-size:22px}.dfg{display:grid;gap:12px}.no-as .dfg{display:none}
-.res-l{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 16px 14px}
+.res-l{min-height:min(300px,42vh);max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 16px 14px}
 .res-l h3{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;justify-content:space-between;font-size:20px;margin-top:14px;padding-bottom:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.res-l h3 span{font:400 14px/1.4 var(--ui);color:var(--mut)}
 .res-l ol{margin:8px 0 0;padding-left:28px;font-size:16px}.res-l li{overflow-wrap:anywhere}.res-l li span{color:var(--mut);font-size:14px}.res-l>p{margin-top:8px}
 .cfg-s{font:600 20px var(--disp);margin-top:6px}
@@ -193,7 +193,7 @@ dialog{border:0;padding:0;border-radius:20px;background:var(--card);color:var(--
   <b>Para Granja La Colonial</b>
   <p class="small" style="white-space:pre-line" id="de-res"></p>
   <div class="res-l" id="de-lista" role="region" aria-label="Invitados por familia o representante" tabindex="0" hidden></div>
-  <p class="mut small">Dos hojas con totales por familia y lista de asistentes. Incluye a todos los que confirmaron, aunque tengan pagos pendientes. Sin teléfonos, pagos ni notas.</p>
+  <p class="mut small">El Excel tiene dos hojas: totales por familia y lista de asistentes, las dos con montos sumados. Incluye a todos los que confirmaron, aunque tengan pagos pendientes. No muestra teléfonos, quién pagó ni notas.</p>
   <div class="row"><button type="button" class="btn pri sm" id="de-granja">Descargar Excel para la granja</button><button type="button" class="btn line sm" id="de-rcp">Copiar resumen</button></div>
   <details class="prev-c"><summary>Uso interno · Datos privados y pagos</summary>
   <p class="small">Incluye teléfonos, aportes, notas y respuestas negativas. No compartir con la granja.</p>
@@ -482,17 +482,23 @@ function gruposGranja(){
 }
 const grupoEdad=p=>!edadOk(p.edad)?'edad sin cargar':+p.edad<=5?'menor de 6 años':+p.edad<=12?'6 a 12 años':'';
 const nombreDe=p=>String(p.nombre||'').trim()||'Sin nombre';
+const montoDe=p=>edadOk(p.edad)?precioTxt(+p.edad).replace('Gratis','gratis'):'sin monto';
+const detalleDe=p=>[grupoEdad(p),montoDe(p)].filter(Boolean).join(', ');
 function totalesTxt(grupos){
- const r=resumen(grupos.flatMap(g=>g.personas));
- return ['Cumple de Natividad · '+eventoGranja,plural(r.total,'persona confirmada','personas confirmadas')+' en '+plural(grupos.length,'familia','familias'),r.a+' de 13 años o más · '+r.n+' de 6 a 12 años · '+plural(r.m,'menor de 6 años','menores de 6 años')].join('\n');
+ const r=resumen(grupos.flatMap(g=>g.personas)),sin=grupos.reduce((t,g)=>t+g.personas.length-g.total,0);
+ return ['TOTAL: '+plural(r.total,'persona','personas')+' en '+plural(grupos.length,'familia','familias'),
+  '13 años o más: '+r.a+' × '+gs(PRECIO)+' = '+gs(r.a*PRECIO),
+  '6 a 12 años: '+r.n+' × '+gs(PRECIO/2)+' = '+gs(r.n*PRECIO/2),
+  'Menores de 6 años: '+r.m+' (gratis)',
+  'MONTO TOTAL: '+gs(r.t)].concat(sin?['Atención: '+plural(sin,'persona sin edad cargada no está sumada','personas sin edad cargada no están sumadas')+'.']:[]).join('\n');
 }
-/* Los asteriscos ponen el subtítulo en negrita al pegarlo en WhatsApp. */
+/* Los asteriscos ponen los subtítulos en negrita al pegarlos en WhatsApp. */
 function resumenTxt(){
  const grupos=gruposGranja();
- return [totalesTxt(grupos),...grupos.map(g=>['*'+g.nombre+'* ('+plural(g.personas.length,'persona','personas')+')',...g.personas.map((p,i)=>{const e=grupoEdad(p);return (i+1)+'. '+nombreDe(p)+(e?' ('+e+')':'');})].join('\n'))].join('\n\n');
+ return ['Cumple de Natividad · '+eventoGranja,...grupos.map(g=>['*'+g.nombre+'*',...g.personas.map((p,i)=>(i+1)+'. '+nombreDe(p)+' ('+detalleDe(p)+')'),'Subtotal: '+plural(g.personas.length,'persona','personas')+' · '+gs(g.t)].join('\n')),totalesTxt(grupos)].join('\n\n');
 }
 function resumenHTML(grupos){
- return grupos.map(g=>`<h3>${esc(g.nombre)}<span>${plural(g.personas.length,'persona','personas')}</span></h3>${g.personas.length?'<ol>'+g.personas.map(p=>{const e=grupoEdad(p);return '<li>'+esc(nombreDe(p))+(e?' <span>('+e+')</span>':'')+'</li>';}).join('')+'</ol>':'<p class="mut small">Sin integrantes cargados</p>'}`).join('');
+ return grupos.map(g=>`<h3>${esc(g.nombre)}<span>${plural(g.personas.length,'persona','personas')} · <b>${gs(g.t)}</b></span></h3>${g.personas.length?'<ol>'+g.personas.map(p=>'<li>'+esc(nombreDe(p))+' <span>('+detalleDe(p)+')</span></li>').join('')+'</ol>':'<p class="mut small">Sin integrantes cargados</p>'}`).join('');
 }
 function abrirExp(){
  const grupos=gruposGranja(),l=$('#de-lista');
@@ -527,19 +533,27 @@ async function libroGranja(grupos){
   fila(['Cumple de Natividad · '+nombre],'123F34',34,true,true);
   fila([eventoGranja],'DCEFE7',24,false,true);
   fila([r.total+' personas confirmadas   /   '+grupos.length+' familias'],'F9E8BE',28,false,true);
-  fila([r.a+' de 13 años o más     •     '+r.n+' de 6 a 12 años     •     '+r.m+' menores de 6 años'],'FFF6E2',22,false,true);
+  fila([r.a+' de 13 años o más     •     '+r.n+' de 6 a 12 años     •     '+r.m+' menores de 6 años     •     Total '+gs(r.t)],'FFF6E2',22,false,true);
   fila(['Lista generada el '+corte+' (Paraguay)'],'FFFFFF',21,false,true);
   fila(titulos,'216653',34,true);
-  return (datos,i,alto)=>fila(datos,i%2?'ECF5F1':'FFFFFF',alto);
+  return {
+   dato(datos,i,alto){fila(datos,i%2?'ECF5F1':'FFFFFF',alto);h.lastRow.getCell(anchos.length).numFmt='#,##0';},
+   total(datos,cols){
+    const fin=h.rowCount;fila(datos,'123F34',30,true);
+    for(const c of cols){const l=h.getColumn(c).letter,cel=h.lastRow.getCell(c);cel.value={formula:'SUM('+l+'7:'+l+fin+')',result:datos[c-1]};cel.numFmt='#,##0';}
+   }
+  };
  }
- const familia=hoja('Familias',[7,34,13,13,13,10],['N.º','Contacto familiar','13 años o más','6 a 12 años','Menos de 6 años','Total']);
- const lista=hoja('Asistentes',[7,30,32,21],['N.º','Contacto familiar','Nombre del asistente','Grupo de edad']);
+ const familia=hoja('Familias',[7,34,13,13,13,11,16],['N.º','Contacto familiar','13 años o más','6 a 12 años','Menos de 6 años','Personas','Monto (Gs.)']);
+ const lista=hoja('Asistentes',[7,30,32,21,16],['N.º','Contacto familiar','Nombre del asistente','Grupo de edad','Monto (Gs.)']);
  let num=0;
  grupos.forEach((g,i)=>{
   const alto=s=>Math.max(26,17*Math.ceil(s.length/23));
-  familia([i+1,g.nombre,g.a,g.n,g.m,g.total],i,alto(g.nombre));
-  for(const p of g.personas)lista([++num,g.nombre,String(p.nombre),p.edad<6?'Menos de 6 años':p.edad<13?'6 a 12 años':'13 años o más'],i,Math.max(alto(g.nombre),alto(String(p.nombre))));
+  familia.dato([i+1,g.nombre,g.a,g.n,g.m,g.total,g.t],i,alto(g.nombre));
+  for(const p of g.personas)lista.dato([++num,g.nombre,String(p.nombre),p.edad<6?'Menos de 6 años':p.edad<13?'6 a 12 años':'13 años o más',tarifa(+p.edad)],i,Math.max(alto(g.nombre),alto(String(p.nombre))));
  });
+ familia.total(['','TOTAL',r.a,r.n,r.m,r.total,r.t],[3,4,5,6,7]);
+ lista.total(['','TOTAL',plural(r.total,'persona','personas'),'',r.t],[5]);
  return libro.xlsx.writeBuffer();
 }
 $('#de-granja').addEventListener('click',async e=>{
