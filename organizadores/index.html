@@ -542,9 +542,8 @@ function imagenesLista(grupos){
  const VACIA=TOPE-alto(corrido());
  nueva();
  for(const g of grupos){
-  const cab=t=>renglon(t,plural(g.personas.length,'persona','personas'),{px:38,peso:'bold',antes:22,linea:true});
+  const cab=t=>renglon(t,plural(g.personas.length,'persona','personas')+' · '+gs(g.t),{px:36,peso:'bold',antes:22,linea:true});
   const filas=g.personas.map((p,i)=>{const e=grupoEdad(p);return renglon((i+1)+'. '+nombreDe(p)+(e?' ('+e+')':''),montoDe(p),{sangria:20});});
-  filas.push(renglon('Subtotal',gs(g.t),{peso:'bold',sangria:20}));
   const todo=[cab(g.nombre),...filas],h=alto(todo);
   if(usado+h<=TOPE){poner(todo);continue;}
   if(h<=VACIA){nueva();poner(todo);continue;}
